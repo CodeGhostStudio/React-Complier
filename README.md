@@ -20,7 +20,7 @@
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38BDF8?style=flat-square&logo=tailwind-css&logoColor=white)
 ![PWA Ready](https://img.shields.io/badge/PWA-Installable-E8BA7D?style=flat-square)
 
-[Live Demo](https://rc.codeghost.site) · [Report Bug](../../issues/new?template=bug_report.yml) · [Request Feature](../../issues/new?template=feature_request.yml) · [Contributing](CONTRIBUTING.md)
+[Live Demo](https://rc.codeghost.site) · [Report Bug](.github/ISSUE_TEMPLATE/bug_report.yml) · [Request Feature](.github/ISSUE_TEMPLATE/feature_request.yml) · [Contributing](CONTRIBUTING.md)
 
 </div>
 

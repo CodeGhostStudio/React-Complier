@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'react-compiler-v1';
+const CACHE_VERSION = 'react-compiler-v2';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -15,6 +15,15 @@ const APP_SHELL_ASSETS = [
 ];
 
 const RUNTIME_HOSTS = ['unpkg.com', 'cdn.tailwindcss.com', 'cdn.jsdelivr.net'];
+
+// Never intercept or cache ad requests so AdSense / GPT ads always load live from the network
+const AD_HOSTS = [
+  'pagead2.googlesyndication.com',
+  'securepubads.g.doubleclick.net',
+  'googlesyndication.com',
+  'doubleclick.net',
+  'googleadservices.com',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -53,6 +62,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (url.pathname.includes('webpack-hmr')) return;
+  if (AD_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) return;
 
   // Navigation requests: network first with cached shell fallback
   if (request.mode === 'navigate') {

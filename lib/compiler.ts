@@ -13,7 +13,7 @@ export interface CompileOptions {
  * Normalizes ES module imports/exports so standard React files paste cleanly
  * into the in-browser Babel Standalone compiler without bundler errors.
  */
-function prepareModuleSource(raw: string): string {
+function prepareModuleSource(raw: string, isEntry: boolean): string {
   let code = raw;
 
   // Strip CSS side-effect imports (styles.css is injected automatically)
@@ -37,7 +37,12 @@ function prepareModuleSource(raw: string): string {
   // Unwrap `export default function Name` / `export default class Name` / `export function`
   code = code.replace(/^\s*export\s+default\s+function\s+/gm, 'function ');
   code = code.replace(/^\s*export\s+default\s+class\s+/gm, 'class ');
-  code = code.replace(/^\s*export\s+default\s+/gm, 'const __DefaultExport__ = ');
+  if (isEntry) {
+    code = code.replace(/^\s*export\s+default\s+/gm, 'const __DefaultExport__ = ');
+  } else {
+    // Avoid duplicate `__DefaultExport__` declarations when multiple helper files exist
+    code = code.replace(/^\s*export\s+default\s+[A-Za-z_$][A-Za-z0-9_$]*;?\s*$/gm, '');
+  }
   code = code.replace(/^\s*export\s+(?=(?:const|let|var|function|class|interface|type|enum)\b)/gm, '');
 
   return code;
@@ -50,20 +55,19 @@ function buildCombinedSource(files: Record<string, string>): { jsCode: string; c
 
   const entryNames = ['App.tsx', 'App.jsx', 'index.tsx', 'index.jsx'];
   const fileEntries = Object.entries(files);
+  const entryKey =
+    fileEntries.find(([name]) => entryNames.includes(name))?.[0] ??
+    fileEntries.find(([name]) => !name.endsWith('.css'))?.[0] ??
+    '';
 
   for (const [name, content] of fileEntries) {
     if (name.endsWith('.css')) {
       cssParts.push(`/* ${name} */\n${content}`);
-    } else if (entryNames.includes(name) && !entryPart) {
-      entryPart = prepareModuleSource(content);
+    } else if (name === entryKey) {
+      entryPart = prepareModuleSource(content, true);
     } else if (name.endsWith('.tsx') || name.endsWith('.ts') || name.endsWith('.jsx') || name.endsWith('.js')) {
-      helperParts.push(`// ${name}\n${prepareModuleSource(content)}`);
+      helperParts.push(`// ${name}\n${prepareModuleSource(content, false)}`);
     }
-  }
-
-  if (!entryPart && fileEntries.length > 0) {
-    const firstCode = fileEntries.find(([n]) => !n.endsWith('.css'));
-    if (firstCode) entryPart = prepareModuleSource(firstCode[1]);
   }
 
   return {
@@ -79,8 +83,9 @@ export function buildPreviewSrcDoc(options: CompileOptions): string {
   const textColor = isDarkMode ? '#F7EFE3' : '#24160D';
   const { jsCode, cssCode } = buildCombinedSource(files);
 
-  // Escape closing script tags inside user code so they never prematurely terminate <script>
+  // Escape closing script/style tags inside user code so they never prematurely break HTML boundaries
   const safeJsCode = jsCode.replace(/<\/script/gi, '<\\/script');
+  const safeCssCode = cssCode.replace(/<\/style/gi, '<\\/style');
 
   const packageScripts = CDN_PACKAGES.filter((pkg) => enabledPackages.includes(pkg.id))
     .map((pkg) => `<script src="${pkg.url}"></script>`)
@@ -116,7 +121,7 @@ export function buildPreviewSrcDoc(options: CompileOptions): string {
       transition: background 0.2s ease, color 0.2s ease;
       -webkit-font-smoothing: antialiased;
     }
-    ${cssCode}
+    ${safeCssCode}
     .rc-error {
       margin: 16px;
       padding: 16px 18px;
@@ -213,7 +218,7 @@ export function buildPreviewSrcDoc(options: CompileOptions): string {
         window.__RC_SEND__('error', [message], { type: 'compile-error' });
         rootEl.innerHTML =
           '<div class="rc-error"><strong>' + title + '</strong>' +
-          message.replace(/</g, '&lt;').replace(/>/g, '&gt;') +
+          message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
           '</div>';
       };
 

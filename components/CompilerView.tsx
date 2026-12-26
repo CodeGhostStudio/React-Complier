@@ -207,6 +207,7 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
   const [splitPercent, setSplitPercent] = useState(50);
 
   const [srcDoc, setSrcDoc] = useState('');
+  const [previewKey, setPreviewKey] = useState(0);
   const [compileTimeMs, setCompileTimeMs] = useState<number | null>(null);
   const [lastError, setLastError] = useState('');
   const [consoleLogs, setConsoleLogs] = useState<ConsoleEntry[]>([]);
@@ -228,6 +229,7 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
   const isDraggingRef = useRef(false);
   const logIdRef = useRef(1);
   const packageMenuRef = useRef<HTMLDivElement | null>(null);
+  const hasCompiledRef = useRef(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -280,6 +282,7 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
   // Listen to iframe console / compile messages
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
+      if (iframeRef.current && event.source !== iframeRef.current.contentWindow) return;
       const data = event.data;
       if (!data || data.source !== 'react-compiler-preview') return;
 
@@ -315,28 +318,35 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
   }, []);
 
   // Compile preview document
-  const compileAndRun = useCallback(() => {
-    setLastError('');
-    const html = buildPreviewSrcDoc({
-      files,
-      mode,
-      tailwindEnabled,
-      isDarkMode,
-      enabledPackages,
-      xRayEnabled,
-    });
-    setSrcDoc(html);
-  }, [files, mode, tailwindEnabled, isDarkMode, enabledPackages, xRayEnabled]);
+  const compileAndRun = useCallback(
+    (forceReload = false) => {
+      setLastError('');
+      const html = buildPreviewSrcDoc({
+        files,
+        mode,
+        tailwindEnabled,
+        isDarkMode,
+        enabledPackages,
+        xRayEnabled,
+      });
+      setSrcDoc(html);
+      if (forceReload) {
+        setPreviewKey((k) => k + 1);
+      }
+    },
+    [files, mode, tailwindEnabled, isDarkMode, enabledPackages, xRayEnabled]
+  );
 
-  // Debounced auto-run
+  // Debounced auto-run (uses ref to avoid re-triggering when srcDoc updates)
   useEffect(() => {
-    if (!autoRun && srcDoc !== '') return;
-    const delay = srcDoc === '' ? 0 : 320;
+    if (!autoRun && hasCompiledRef.current) return;
+    const delay = hasCompiledRef.current ? 320 : 0;
     const timer = window.setTimeout(() => {
-      compileAndRun();
+      hasCompiledRef.current = true;
+      compileAndRun(false);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [autoRun, compileAndRun, srcDoc]);
+  }, [autoRun, compileAndRun]);
 
   // Split-pane drag handlers
   useEffect(() => {
@@ -379,6 +389,7 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
     setMode(tpl.mode);
     setFiles({ ...tpl.files });
     setActiveFile(Object.keys(tpl.files)[0]);
+    setActiveSnippetId(null);
     setConsoleLogs([]);
     setLastError('');
     showToast(`Loaded "${tpl.name}"`);
@@ -390,6 +401,7 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
     setMode(tpl.mode);
     setFiles({ ...tpl.files });
     setActiveFile(Object.keys(tpl.files)[0]);
+    setActiveSnippetId(null);
     setConsoleLogs([]);
     setLastError('');
     showToast('Reset to starter template');
@@ -745,7 +757,7 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
             type="button"
             onClick={() => {
               playFeedback('tap');
-              compileAndRun();
+              compileAndRun(true);
             }}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-fg)] active:scale-[0.96] transition-all cursor-pointer whitespace-nowrap"
           >
@@ -974,7 +986,7 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
             isDarkMode={isDarkMode}
             fontSize={fontSize}
             onChange={handleCodeChange}
-            onRunShortcut={compileAndRun}
+            onRunShortcut={() => compileAndRun(true)}
           />
         </section>
 
@@ -1072,6 +1084,7 @@ export default function CompilerView({ isDarkMode, incomingWorkspace }: Compiler
           {/* Sandboxed Preview Frame */}
           <div className="flex-1 min-h-0 flex justify-center overflow-auto bg-black/15">
             <iframe
+              key={previewKey}
               ref={iframeRef}
               title="React Compiler Live Preview"
               srcDoc={srcDoc}
