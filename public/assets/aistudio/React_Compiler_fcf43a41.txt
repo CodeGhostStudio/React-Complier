@@ -1,0 +1,1173 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Play,
+  Sun,
+  Moon,
+  Code2,
+  Eye,
+  Copy,
+  Check,
+  Download,
+  RotateCcw,
+  Maximize2,
+  Minimize2,
+  Sparkles,
+  FileCode,
+  AlertCircle,
+  Terminal,
+  Trash2,
+  Monitor,
+  Tablet,
+  Smartphone,
+  Share2,
+  Package,
+  Wand2,
+  Zap,
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  X,
+  Globe,
+  Languages,
+  ArrowLeftRight
+} from 'lucide-react';
+
+// --- Multi-Language UI Translations (i18n) ---
+const I18N = {
+  en: { name: 'English', dir: 'ltr', livePreview: 'Live Preview', console: 'Console', aiFix: 'AI Fix', translate: 'Translate', share: 'Share', auto: 'Auto', subtitle: 'Live In-Browser Multi-Language Compiler' },
+  es: { name: 'Español', dir: 'ltr', livePreview: 'Vista Previa', console: 'Consola', aiFix: 'Corregir IA', translate: 'Traducir', share: 'Compartir', auto: 'Auto', subtitle: 'Compilador Multilenguaje en el Navegador' },
+  fr: { name: 'Français', dir: 'ltr', livePreview: 'Aperçu en direct', console: 'Console', aiFix: 'Corriger IA', translate: 'Traduire', share: 'Partager', auto: 'Auto', subtitle: 'Compilateur Multi-Langages en Direct' },
+  pt: { name: 'Português', dir: 'ltr', livePreview: 'Pré-visualização', console: 'Console', aiFix: 'Corrigir IA', translate: 'Traduzir', share: 'Compartilhar', auto: 'Auto', subtitle: 'Compilador Multilingue no Navegador' },
+  hi: { name: 'हिन्दी', dir: 'ltr', livePreview: 'लाइव पूर्वावलोकन', console: 'कंसोल', aiFix: 'AI सुधार', translate: 'अनुवाद', share: 'शेयर', auto: 'ऑटो', subtitle: 'ब्राउज़र में लाइव मल्टी-लैंग्वेज कंपाइलर' },
+  ja: { name: '日本語', dir: 'ltr', livePreview: 'ライブプレビュー', console: 'コンソール', aiFix: 'AI修正', translate: '翻訳', share: '共有', auto: '自動', subtitle: 'ブラウザ内マルチ言語コンパイラ' },
+  ar: { name: 'العربية', dir: 'rtl', livePreview: 'معاينة مباشرة', console: 'وحدة التحكم', aiFix: 'إصلاح ذكي', translate: 'ترجمة', share: 'مشاركة', auto: 'تلقائي', subtitle: 'مترجم برمجي متعدد اللغات في المتصفح' }
+};
+
+// --- Compiler Language Modes ---
+const COMPILER_MODES = [
+  { id: 'react', label: 'React JSX', ext: '.jsx' },
+  { id: 'typescript', label: 'TypeScript TSX', ext: '.tsx' },
+  { id: 'html', label: 'HTML / CSS / JS', ext: '.html' },
+  { id: 'markdown', label: 'Markdown', ext: '.md' },
+  { id: 'python', label: 'Python (Pyodide)', ext: '.py' },
+  { id: 'sql', label: 'SQL (SQLite)', ext: '.sql' }
+];
+
+// --- Brand Assets (Replace with your Firebase Storage URLs when exporting to Google AI Studio) ---
+const BRAND_ASSETS = {
+  logoUrl: '',   // e.g. 'https://firebasestorage.googleapis.com/.../2065.png'
+  bannerUrl: ''  // e.g. 'https://firebasestorage.googleapis.com/.../hero-banner.jpg'
+};
+
+// --- Gemini API Helper for "Fix / Roast My JSX" ---
+async function callGeminiAPI(prompt, systemInstruction = '') {
+  const apiKey = ''; // Add your Gemini API key here when exporting to Google AI Studio
+  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+    ...(systemInstruction && {
+      systemInstruction: { parts: [{ text: systemInstruction }] }
+    })
+  };
+
+  let delay = 1000;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) {
+        if (response.status === 429 && attempt < 3) {
+          await new Promise((res) => setTimeout(res, delay));
+          delay *= 2;
+          continue;
+        }
+        throw new Error(`API error: ${response.status}`);
+      }
+      const data = await response.json();
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response received.';
+    } catch (err) {
+      if (attempt === 3) {
+        return `Unable to reach AI helper (${err.message}). Make sure your Gemini API key is set when running outside Canvas.`;
+      }
+      await new Promise((res) => setTimeout(res, delay));
+      delay *= 2;
+    }
+  }
+}
+
+// --- Optional Browser-Ready CDN Packages ---
+const CDN_PACKAGES = [
+  {
+    id: 'confetti',
+    name: 'canvas-confetti',
+    globalHint: 'window.confetti()',
+    url: 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js'
+  },
+  {
+    id: 'dayjs',
+    name: 'dayjs',
+    globalHint: 'window.dayjs()',
+    url: 'https://cdn.jsdelivr.net/npm/dayjs@1.11.10/dayjs.min.js'
+  },
+  {
+    id: 'lodash',
+    name: 'lodash',
+    globalHint: 'window._',
+    url: 'https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js'
+  }
+];
+
+const DEFAULT_CSS = `/* styles.css - Automatically injected into your preview */
+.brew-card {
+  border-radius: 16px;
+  padding: 20px;
+  border: 1px solid rgba(192, 133, 82, 0.4);
+  background: rgba(192, 133, 82, 0.08);
+}`;
+
+const DEFAULT_BUTTON_JSX = `// Button.jsx - Reusable component available in App.jsx
+function BrewButton({ children, onClick, variant = 'primary' }) {
+  const bg = variant === 'primary' ? '#C08552' : '#6F4E37';
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        padding: '10px 18px',
+        borderRadius: '10px',
+        border: 'none',
+        background: bg,
+        color: '#FBF7F0',
+        fontWeight: 'bold',
+        cursor: 'pointer',
+        fontSize: '14px'
+      }}
+    >
+      {children}
+    </button>
+  );
+}`;
+
+// --- Starter React Templates ---
+const TEMPLATES = [
+  {
+    id: 'counter',
+    name: 'Interactive Counter',
+    code: `function App() {
+  const [count, setCount] = React.useState(0);
+  const [step, setStep] = React.useState(1);
+
+  return (
+    <div style={{
+      fontFamily: 'system-ui, sans-serif',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: '90vh',
+      gap: '16px',
+      padding: '24px'
+    }}>
+      <h1 style={{ fontSize: '2rem', margin: 0 }}>☕ ReactBrew Counter</h1>
+      <p style={{ opacity: 0.75, margin: 0 }}>Edit the code on the left to see live changes!</p>
+
+      <div style={{
+        fontSize: '4rem',
+        fontWeight: 'bold',
+        padding: '16px 40px',
+        borderRadius: '16px',
+        background: 'rgba(192, 133, 82, 0.15)',
+        border: '2px solid #C08552'
+      }}>
+        {count}
+      </div>
+
+      <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <label style={{ fontSize: '14px' }}>Step:</label>
+        <input
+          type="number"
+          value={step}
+          onChange={(e) => setStep(Number(e.target.value) || 1)}
+          style={{
+            width: '60px',
+            padding: '6px 8px',
+            borderRadius: '8px',
+            border: '1px solid #C08552',
+            textAlign: 'center'
+          }}
+        />
+      </div>
+
+      <div style={{ display: 'flex', gap: '12px' }}>
+        <button
+          onClick={() => setCount(count - step)}
+          style={btnStyle('#6F4E37')}
+        >
+          - Decrease
+        </button>
+        <button
+          onClick={() => setCount(0)}
+          style={btnStyle('#8C6A51')}
+        >
+          Reset
+        </button>
+        <button
+          onClick={() => setCount(count + step)}
+          style={btnStyle('#C08552')}
+        >
+          + Increase
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const btnStyle = (bg) => ({
+  padding: '10px 18px',
+  borderRadius: '10px',
+  border: 'none',
+  background: bg,
+  color: '#FBF7F0',
+  fontWeight: 'bold',
+  cursor: 'pointer',
+  fontSize: '14px'
+});`
+  },
+  {
+    id: 'todo',
+    name: 'Todo List App',
+    code: `function App() {
+  const [tasks, setTasks] = React.useState([
+    { id: 1, text: 'Try out the ReactBrew compiler', done: true },
+    { id: 2, text: 'Build a cool component', done: false }
+  ]);
+  const [input, setInput] = React.useState('');
+
+  const addTask = (e) => {
+    e.preventDefault();
+    if (!input.trim()) return;
+    setTasks([...tasks, { id: Date.now(), text: input, done: false }]);
+    setInput('');
+  };
+
+  const toggle = (id) => {
+    setTasks(tasks.map(t => t.id === id ? { ...t, done: !t.done } : t));
+  };
+
+  const remove = (id) => {
+    setTasks(tasks.filter(t => t.id !== id));
+  };
+
+  return (
+    <div style={{ maxWidth: '460px', margin: '40px auto', fontFamily: 'system-ui', padding: '0 16px' }}>
+      <h2>📝 Quick Tasks</h2>
+      <form onSubmit={addTask} style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Add a new task..."
+          style={{ flex: 1, padding: '10px 12px', borderRadius: '10px', border: '1px solid #C08552' }}
+        />
+        <button type="submit" style={{
+          padding: '10px 16px',
+          borderRadius: '10px',
+          border: 'none',
+          background: '#C08552',
+          color: '#1D140E',
+          fontWeight: 'bold',
+          cursor: 'pointer'
+        }}>Add</button>
+      </form>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {tasks.map(task => (
+          <div key={task.id} style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '12px',
+            borderRadius: '10px',
+            background: 'rgba(192, 133, 82, 0.12)',
+            border: '1px solid rgba(192, 133, 82, 0.35)'
+          }}>
+            <span
+              onClick={() => toggle(task.id)}
+              style={{
+                cursor: 'pointer',
+                textDecoration: task.done ? 'line-through' : 'none',
+                opacity: task.done ? 0.6 : 1
+              }}
+            >
+              {task.done ? '✅ ' : '⬜ '}{task.text}
+            </span>
+            <button onClick={() => remove(task.id)} style={{
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              color: '#C08552',
+              fontWeight: 'bold'
+            }}>✕</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}`
+  },
+  {
+    id: 'card',
+    name: 'Profile Card',
+    code: `function App() {
+  const [likes, setLikes] = React.useState(128);
+  const [liked, setLiked] = React.useState(false);
+
+  const handleLike = () => {
+    setLikes(liked ? likes - 1 : likes + 1);
+    setLiked(!liked);
+  };
+
+  return (
+    <div style={{
+      minHeight: '90vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      fontFamily: 'system-ui',
+      padding: '20px'
+    }}>
+      <div style={{
+        width: '320px',
+        padding: '28px',
+        borderRadius: '20px',
+        textAlign: 'center',
+        background: 'rgba(192, 133, 82, 0.12)',
+        border: '1px solid rgba(192, 133, 82, 0.4)',
+        boxShadow: '0 10px 30px rgba(0,0,0,0.15)'
+      }}>
+        <div style={{
+          width: '72px',
+          height: '72px',
+          borderRadius: '50%',
+          background: 'linear-gradient(135deg, #C08552, #6F4E37)',
+          margin: '0 auto 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '30px'
+        }}>
+          👨‍💻
+        </div>
+        <h2 style={{ margin: '0 0 4px' }}>Alex Developer</h2>
+        <p style={{ margin: '0 0 20px', fontSize: '14px', opacity: 0.75 }}>
+          Frontend Architect • Coffee Enthusiast
+        </p>
+        <button
+          onClick={handleLike}
+          style={{
+            width: '100%',
+            padding: '12px',
+            borderRadius: '12px',
+            border: 'none',
+            background: liked ? '#6F4E37' : '#C08552',
+            color: '#FBF7F0',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            fontSize: '15px'
+          }}
+        >
+          {liked ? '❤️ Liked' : '🤍 Like Profile'} ({likes})
+        </button>
+      </div>
+    </div>
+  );
+}`
+  }
+];
+
+export default function App() {
+  const [showHome, setShowHome] = useState(true);
+  const [isCreamMode, setIsCreamMode] = useState(false); // Default to darker espresso-gold theme matching the ghost logo & banner
+  const [selectedTemplate, setSelectedTemplate] = useState(TEMPLATES[0].id);
+
+  // Language & i18n state
+  const [uiLang, setUiLang] = useState('en');
+  const [compilerMode, setCompilerMode] = useState('react');
+  const [showTranslateMenu, setShowTranslateMenu] = useState(false);
+  // Handle Tab key in textarea for smooth coding
+  const handleKeyDown = (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const start = e.target.selectionStart;
+      const end = e.target.selectionEnd;
+      const newCode = code.substring(0, start) + '    ' + code.substring(end);
+      setCode(newCode);
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.selectionStart = textareaRef.current.selectionEnd = start + 4;
+        }
+      }, 0);
+    }
+  };
+
+  // Toggle optional CDN package on/off
+  const togglePackage = (pkgId) => {
+    setEnabledPackages((prev) =>
+      prev.includes(pkgId) ? prev.filter((id) => id !== pkgId) : [...prev, pkgId]
+    );
+  };
+
+  // Copy active file contents to clipboard
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  // Download active file
+  const handleDownload = () => {
+    const blob = new Blob([code], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = activeFile || 'App.jsx';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Share workspace state via URL hash
+  const handleShare = () => {
+    try {
+      const encoded = btoa(encodeURIComponent(JSON.stringify(files)));
+      window.location.hash = `code=${encoded}`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(window.location.href);
+      }
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2000);
+    } catch (err) {
+      setLastError(`Could not generate share link: ${err.message}`);
+    }
+  };
+
+  // AI Assist (Fix, Roast, or Add Comments in UI Language)
+  const handleAiAssist = async (mode) => {
+    setAiModalOpen(true);
+    setAiLoading(true);
+    setAiText('');
+
+    const systemPrompt =
+      mode === 'fix'
+        ? `You are an expert React/TypeScript debugger. Analyze the code and error message, explain the bug briefly, and provide the corrected code.`
+        : mode === 'comments'
+        ? `You are a helpful coding tutor. Add clear, concise inline comments to the provided code written in ${t.name}. Return only the commented code.`
+        : `You are a sharp, witty senior React engineer. Briefly roast any bad practices or quirks in this JSX code, then give 2-3 actionable tips to make it cleaner.`;
+
+    const prompt = `File: ${activeFile}\nMode: ${compilerMode}\n${
+      lastError ? `Error: ${lastError}\n` : ''
+    }\nCode:\n${code}`;
+
+    const result = await callGeminiAPI(prompt, systemPrompt);
+    setAiText(result);
+    setAiLoading(false);
+  };
+
+  // AI Code Translator (JS <-> TS, Class <-> Hooks, CSS <-> Tailwind)
+  const handleTranslateCode = async (targetFormat) => {
+    setShowTranslateMenu(false);
+    setAiModalOpen(true);
+    setAiLoading(true);
+    setAiText('');
+
+    const systemPrompt = `You are an expert code translator. Convert the provided code cleanly to ${targetFormat}. Keep functionality identical and provide a brief note on what changed.`;
+    const prompt = `Convert this ${activeFile} code to ${targetFormat}:\n\n${code}`;
+
+    const result = await callGeminiAPI(prompt, systemPrompt);
+    setAiText(result);
+    setAiLoading(false);
+  };
+
+  // Build sandboxed HTML document that compiles JSX via Babel Standalone inside the iframe
+  const compileAndRun = () => {
+    setLastError('');
+    const bgColor = isCreamMode ? '#FBF7F0' : '#19110C';
+    const textColor = isCreamMode ? '#2E1C11' : '#F5EAD9';
+
+    const packageScripts = CDN_PACKAGES.filter((p) => enabledPackages.includes(p.id))
+      .map((p) => `<script src="${p.url}"></script>`)
+      .join('\n');
+
+    const tailwindScript = tailwindEnabled
+      ? `<script src="https://cdn.tailwindcss.com"></script>`
+      : '';
+
+    const combinedJsx = `${files['Button.jsx'] || ''}\n\n${files['App.jsx'] || ''}`;
+    const customCss = files['styles.css'] || '';
+    let documentContent = '';
+
+    if (compilerMode === 'markdown') {
+      const mdSource = JSON.stringify(files['README.md'] || code);
+      documentContent = `<!DOCTYPE html><html><head><meta charset="UTF-8" /><script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script><style>body{font-family:system-ui,sans-serif;padding:24px;background:${bgColor};color:${textColor};line-height:1.6}code{background:rgba(192,133,82,.2);padding:2px 6px;border-radius:6px}</style></head><body><div id="md"></div><script>document.getElementById('md').innerHTML=marked.parse(${mdSource});</script></body></html>`;
+    } else if (compilerMode === 'html') {
+      documentContent = `<!DOCTYPE html><html><head><meta charset="UTF-8" />${tailwindScript}${packageScripts}<style>body{margin:0;background:${bgColor};color:${textColor};font-family:system-ui,sans-serif}${customCss}</style></head><body>${files['App.jsx'] || ''}</body></html>`;
+    } else if (compilerMode === 'python') {
+      const pyCode = JSON.stringify(code);
+      documentContent = `<!DOCTYPE html><html><head><meta charset="UTF-8" /><script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script><style>body{font-family:monospace;padding:20px;background:${bgColor};color:${textColor};white-space:pre-wrap}</style></head><body><div id="out">Loading Python WebAssembly (Pyodide)...</div><script>async function main(){const out=document.getElementById('out');try{let pyodide=await loadPyodide();let logs=[];pyodide.setStdout({batched:(s)=>{logs.push(s);window.parent.postMessage({source:'reactbrew-iframe',level:'log',message:s},'*');}});await pyodide.runPythonAsync(${pyCode});out.textContent=logs.join('\\n')||'[Python finished with no output]';}catch(e){out.textContent='Error: '+e.message;window.parent.postMessage({source:'reactbrew-iframe',level:'error',message:e.message},'*');}}main();</script></body></html>`;
+    } else if (compilerMode === 'sql') {
+      const sqlCode = JSON.stringify(code);
+      documentContent = `<!DOCTYPE html><html><head><meta charset="UTF-8" /><script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/sql-wasm.js"></script><style>body{font-family:system-ui,sans-serif;padding:20px;background:${bgColor};color:${textColor}}table{border-collapse:collapse;width:100%;margin-top:12px}th,td{border:1px solid #C08552;padding:8px;text-align:left;font-size:13px}th{background:rgba(192,133,82,.2)}</style></head><body><div id="out">Loading SQLite WebAssembly...</div><script>initSqlJs({locateFile:f=>'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/'+f}).then(SQL=>{const db=new SQL.Database();try{const res=db.exec(${sqlCode});const el=document.getElementById('out');if(!res.length){el.textContent='Query executed successfully (0 rows returned).';return;}el.innerHTML=res.map(r=>'<table><tr>'+r.columns.map(c=>'<th>'+c+'</th>').join('')+'</tr>'+r.values.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>').join('');}catch(e){document.getElementById('out').textContent='SQL Error: '+e.message;}});</script></body></html>`;
+    } else {
+      const babelPresets = compilerMode === 'typescript' ? 'react,typescript' : 'react';
+      documentContent = `
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        ${tailwindScript}
+        ${packageScripts}
+        <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+        <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+        <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+        <style>
+          body {
+            margin: 0;
+            background: ${bgColor};
+            color: ${textColor};
+            transition: background 0.25s ease, color 0.25s ease;
+          }
+          ${customCss}
+          .error-box {
+            margin: 20px;
+            padding: 16px;
+            border-radius: 12px;
+            background: rgba(220, 38, 38, 0.12);
+            border: 1px solid rgba(220, 38, 38, 0.4);
+            color: #ef4444;
+            font-family: monospace;
+            white-space: pre-wrap;
+            font-size: 13px;
+          }
+          ${
+            xRayEnabled
+              ? `@keyframes brewFlash { 0% { outline: 2px solid #F59E0B; } 100% { outline: 1px solid transparent; } }
+                 #root * { animation: brewFlash 0.6s ease-out; }`
+              : ''
+          }
+        </style>
+        <script>
+          (function() {
+            const send = (level, args) => {
+              try {
+                const msg = Array.from(args).map(a =>
+                  typeof a === 'object' ? JSON.stringify(a, null, 2) : String(a)
+                ).join(' ');
+                window.parent.postMessage({ source: 'reactbrew-iframe', level, message: msg }, '*');
+              } catch (e) {}
+            };
+            const origLog = console.log;
+            const origWarn = console.warn;
+            const origErr = console.error;
+            console.log = (...args) => { send('log', args); origLog.apply(console, args); };
+            console.warn = (...args) => { send('warn', args); origWarn.apply(console, args); };
+            console.error = (...args) => { send('error', args); origErr.apply(console, args); };
+            window.onerror = (msg, src, line) => {
+              window.parent.postMessage({ source: 'reactbrew-iframe', level: 'error', type: 'error-banner', message: msg + ' (line ' + line + ')' }, '*');
+            };
+          })();
+        </script>
+      </head>
+      <body>
+        <div id="root"></div>
+        <script type="text/babel" data-presets="${babelPresets}">
+          try {
+            ${combinedJsx}
+            const rootEl = document.getElementById('root');
+            const root = ReactDOM.createRoot(rootEl);
+            root.render(<App />);
+          } catch (err) {
+            window.parent.postMessage({ source: 'reactbrew-iframe', level: 'error', type: 'error-banner', message: err.message }, '*');
+            document.getElementById('root').innerHTML =
+              '<div class="error-box"><strong>Compile / Runtime Error:</strong>\\n' +
+              err.message +
+              '</div>';
+          }
+        </script>
+      </body>
+      </html>
+    `;
+    }
+    setSrcDoc(documentContent);
+  };
+
+  // Auto-run with debounce when code, theme, or toggles change
+  useEffect(() => {
+    if (!autoRun) return;
+    const timer = setTimeout(() => {
+      compileAndRun();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [files, autoRun, isCreamMode, tailwindEnabled, xRayEnabled, enabledPackages, compilerMode]);
+
+  // Theme tokens: Darker Espresso/Obsidian & Warm Cream-Gold (matching the Ghost Logo & Hero Banner)
+  const theme = isCreamMode
+    ? {
+        bg: 'bg-[#FBF7F0] text-[#2E1C11]',
+        header: 'bg-[#F5EAD9]/90 border-[#D9C7AF]',
+        surface: 'bg-[#F5EAD9] border-[#D9C7AF]',
+        border: 'border-[#D9C7AF]',
+        editorBg: 'bg-[#FFFDF9] text-[#2E1C11]',
+        gutter: 'bg-[#F0E3CE] text-[#8C6A51] border-[#D9C7AF]',
+        muted: 'text-[#7A5C45]',
+        accentBtn: 'bg-[#8C5C2D] hover:bg-[#734A22] text-[#FBF7F0] font-semibold',
+        secondaryBtn: 'bg-[#E9DAC2] hover:bg-[#DECBB0] text-[#2E1C11]'
+      }
+    : {
+        bg: 'bg-[#18100B] text-[#F5EAD9]',
+        header: 'bg-[#120C08]/90 border-[#3E2B1E]',
+        surface: 'bg-[#211610] border-[#3E2B1E]',
+        border: 'border-[#3E2B1E]',
+        editorBg: 'bg-[#140E0A] text-[#F5EAD9]',
+        gutter: 'bg-[#1B120D] text-[#9E7E63] border-[#3E2B1E]',
+        muted: 'text-[#B5987E]',
+        accentBtn: 'bg-[#D4A66E] hover:bg-[#E3BC88] text-[#18100B] font-semibold',
+        secondaryBtn: 'bg-[#2B1D15] hover:bg-[#3A281D] text-[#F5EAD9]'
+      };
+
+  // Replace inline SVG with your actual uploaded photo (upload right in the Canvas or paste your Firebase URL above)
+  const GhostLogo = ({ className = 'w-10 h-10' }) => (
+    <button
+      type="button"
+      onClick={() => logoInputRef.current?.click()}
+      title="Click to upload your 2065.png logo photo"
+      className={`${className} rounded-xl border border-[#D4A66E]/60 shadow-md overflow-hidden shrink-0 flex items-center justify-center bg-[#1D140E] hover:ring-2 hover:ring-[#D4A66E] transition-all`}
+    >
+      {logoSrc ? (
+        <img src={logoSrc} alt="React Compiler Logo" className="w-full h-full object-cover" />
+      ) : (
+        <span className="text-[10px] font-bold text-[#E3BC88] leading-tight text-center px-1">
+          LOGO
+        </span>
+      )}
+    </button>
+  );
+
+  // Ghost-Themed Homepage View with Banner & Logo Photos
+  if (showHome) {
+    return (
+      <div
+        dir={t.dir}
+        className={`min-h-screen flex flex-col font-sans transition-colors duration-300 ${theme.bg}`}
+      >
+        {/* Hidden File Inputs for instant Canvas photo preview */}
+        <input
+          ref={logoInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => handleImageUpload(e, setLogoSrc)}
+        />
+        <input
+          ref={bannerInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => handleImageUpload(e, setBannerSrc)}
+        />
+
+        {/* Homepage Navbar */}
+        <header className={`border-b backdrop-blur-md sticky top-0 z-20 ${theme.header}`}>
+          <div className="max-w-6xl mx-auto px-6 py-3.5 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <GhostLogo className="w-10 h-10" />
+              <div>
+                <span className="text-lg font-extrabold tracking-tight block leading-none">
+                  React <span className={isCreamMode ? 'text-[#8C5C2D]' : 'text-[#E3BC88]'}>Compiler</span>
+                </span>
+                <span className={`text-[10px] tracking-wider uppercase ${theme.muted}`}>
+                  Run • Preview • Debug
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setIsCreamMode(!isCreamMode)}
+                title="Toggle Dark / Cream Mode"
+                className={`p-2 rounded-xl border transition-colors ${theme.secondaryBtn} ${theme.border}`}
+              >
+                {isCreamMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4 text-[#E3BC88]" />}
+              </button>
+              <button
+                onClick={() => setShowHome(false)}
+                className={`px-4 py-2 rounded-xl text-sm shadow-md transition-all active:scale-95 ${theme.accentBtn}`}
+              >
+                Enter React Compiler
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Hero Banner Photo Section */}
+        <main className="flex-1 flex flex-col items-center justify-center px-6 py-10">
+          <div
+            className={`max-w-6xl w-full rounded-3xl border overflow-hidden shadow-2xl relative min-h-[340px] sm:min-h-[440px] flex items-center justify-center bg-[#18100B] ${theme.surface}`}
+          >
+            {/* Actual Uploaded Hero Banner Photo or Instant Upload Prompt */}
+            {bannerSrc ? (
+              <img
+                src={bannerSrc}
+                alt="React Compiler Hero Banner"
+                className="w-full h-auto max-h-[520px] object-cover object-center block"
+              />
+            ) : (
+              <div className="p-8 text-center flex flex-col items-center gap-3 pb-28">
+                <p className="text-[#E3BC88] font-bold text-lg">
+                  Upload your Hero Banner &amp; Logo to preview them live here
+                </p>
+                <p className={`text-xs max-w-md ${theme.muted}`}>
+                  The sandboxed preview cannot read local files from your computer automatically. Select your image below to see it live, or paste your Firebase Storage URL into <code>BRAND_ASSETS</code> when you export.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 mt-2">
+                  <button
+                    onClick={() => bannerInputRef.current?.click()}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold shadow-md ${theme.accentBtn}`}
+                  >
+                    Upload Hero Banner Photo
+                  </button>
+                  <button
+                    onClick={() => logoInputRef.current?.click()}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold border ${theme.secondaryBtn} ${theme.border}`}
+                  >
+                    Upload Logo (2065.png)
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Subtle overlay CTA bar at the bottom of the banner */}
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#120C08]/95 via-[#120C08]/75 to-transparent p-6 sm:p-8 flex flex-wrap items-center justify-between gap-4">
+              <div className="text-left">
+                <p className="text-[#F5EAD9] text-sm sm:text-base font-medium">
+                  Zero-configuration React, TypeScript, HTML, Markdown, Python &amp; SQL compiler.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                {bannerSrc && (
+                  <button
+                    onClick={() => bannerInputRef.current?.click()}
+                    className={`px-3 py-2 rounded-xl text-xs border ${theme.secondaryBtn} ${theme.border}`}
+                  >
+                    Change Banner
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowHome(false)}
+                  className={`flex items-center gap-2 px-6 py-3 rounded-xl text-sm sm:text-base shadow-lg transition-all active:scale-95 ${theme.accentBtn}`}
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>Enter React Compiler</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Feature Grid */}
+          <div className="max-w-6xl w-full grid grid-cols-1 md:grid-cols-3 gap-5 mt-8 text-left">
+            {[
+              {
+                icon: Zap,
+                title: 'Instant Compilation',
+                desc: 'Zero-config Babel compilation inside a sandboxed iframe with live auto-run and render X-Ray.'
+              },
+              {
+                icon: Globe,
+                title: 'Multi-Language Ready',
+                desc: 'Switch seamlessly between React JSX, TypeScript TSX, HTML/CSS, Markdown, Python, and SQL.'
+              },
+              {
+                icon: Terminal,
+                title: 'Pro Dev Tools',
+                desc: 'Built-in console drawer, responsive device preview, Tailwind toggle, and one-click URL sharing.'
+              }
+            ].map((feat, idx) => {
+              const Icon = feat.icon;
+              return (
+                <div
+                  key={idx}
+                  className={`p-6 rounded-2xl border transition-colors ${theme.surface}`}
+                >
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center mb-4 border ${theme.bg} ${theme.border}`}
+                  >
+                    <Icon className="w-5 h-5 text-[#D4A66E]" />
+                  </div>
+                  <h3 className="font-bold text-base mb-1.5">{feat.title}</h3>
+                  <p className={`text-sm leading-relaxed ${theme.muted}`}>{feat.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div dir={t.dir} className={`min-h-screen flex flex-col font-sans transition-colors duration-300 ${theme.bg}`}>
+      {/* Header */}
+      <header className={`sticky top-0 z-20 border-b backdrop-blur-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 ${theme.header}`}>
+        <button
+          onClick={() => setShowHome(true)}
+          title="Back to Homepage"
+          className="flex items-center gap-3 text-left"
+        >
+          <GhostLogo className="w-9 h-9 shadow-md rounded-xl" />
+          <div>
+            <h1 className="text-lg font-extrabold tracking-tight leading-none">
+              React <span className={isCreamMode ? 'text-[#8C5C2D]' : 'text-[#E3BC88]'}>Compiler</span>
+            </h1>
+            <p className={`text-[11px] ${theme.muted}`}>{t.subtitle}</p>
+          </div>
+        </button>
+
+        {/* Center Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setXRayEnabled(!xRayEnabled)}
+            title="Flash amber outline on render"
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+              xRayEnabled ? theme.accentBtn : theme.secondaryBtn
+            } ${theme.border}`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">X-Ray</span>
+          </button>
+
+          {/* CDN Packages Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setShowPackageMenu(!showPackageMenu)}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${theme.secondaryBtn} ${theme.border}`}
+            >
+              <Package className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Packages ({enabledPackages.length})</span>
+            </button>
+            {showPackageMenu && (
+              <div className={`absolute right-0 mt-2 w-56 rounded-xl border shadow-xl p-2 z-30 ${theme.surface}`}>
+                <p className={`text-[11px] font-semibold px-2 pb-1.5 ${theme.muted}`}>Quick-Add CDN Libraries</p>
+                {CDN_PACKAGES.map((pkg) => {
+                  const active = enabledPackages.includes(pkg.id);
+                  return (
+                    <button
+                      key={pkg.id}
+                      onClick={() => togglePackage(pkg.id)}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-left transition-all ${
+                        active ? theme.accentBtn : theme.secondaryBtn
+                      } mb-1 last:mb-0`}
+                    >
+                      <div>
+                        <div className="font-semibold">{pkg.name}</div>
+                        <div className="text-[10px] opacity-75">{pkg.globalHint}</div>
+                      </div>
+                      {active ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            onClick={() => setAutoRun(!autoRun)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+              autoRun ? theme.accentBtn : theme.secondaryBtn
+            } ${theme.border}`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Auto: {autoRun ? 'ON' : 'OFF'}</span>
+          </button>
+
+          {!autoRun && (
+            <button
+              onClick={compileAndRun}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs shadow-sm ${theme.accentBtn}`}
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              Run
+            </button>
+          )}
+        </div>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-1.5">
+          {/* UI Language (i18n) Selector */}
+          <div className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-medium ${theme.secondaryBtn} ${theme.border}`}>
+            <Globe className="w-3.5 h-3.5 text-[#C08552]" />
+            <select
+              value={uiLang}
+              onChange={(e) => setUiLang(e.target.value)}
+              className="bg-transparent outline-none cursor-pointer text-xs"
+            >
+              {Object.entries(I18N).map(([codeKey, info]) => (
+                <option key={codeKey} value={codeKey} className="bg-[#291C14] text-[#F3E8D8]">
+                  {info.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* AI Code Translator Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setShowTranslateMenu(!showTranslateMenu)}
+              title="Translate Code with AI"
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border ${theme.secondaryBtn} ${theme.border}`}
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 text-[#C08552]" />
+              <span className="hidden md:inline">{t.translate}</span>
+            </button>
+            {showTranslateMenu && (
+              <div className={`absolute right-0 mt-2 w-56 rounded-xl border shadow-xl p-1.5 z-30 ${theme.surface}`}>
+                <button onClick={() => handleTranslateCode('TypeScript (.tsx)')} className={`w-full text-left px-2.5 py-2 rounded-lg text-xs mb-1 ${theme.secondaryBtn}`}>JavaScript → TypeScript</button>
+                <button onClick={() => handleTranslateCode('JavaScript (.jsx)')} className={`w-full text-left px-2.5 py-2 rounded-lg text-xs mb-1 ${theme.secondaryBtn}`}>TypeScript → JavaScript</button>
+                <button onClick={() => handleTranslateCode('Functional React Hooks')} className={`w-full text-left px-2.5 py-2 rounded-lg text-xs mb-1 ${theme.secondaryBtn}`}>Class → Functional Hooks</button>
+                <button onClick={() => handleTranslateCode('Tailwind CSS classes')} className={`w-full text-left px-2.5 py-2 rounded-lg text-xs mb-1 ${theme.secondaryBtn}`}>Inline CSS → Tailwind CSS</button>
+                <button onClick={() => { setShowTranslateMenu(false); handleAiAssist('comments'); }} className={`w-full text-left px-2.5 py-2 rounded-lg text-xs ${theme.accentBtn}`}>Add Comments ({t.name})</button>
+              </div>
+            )}
+          </div>
+
+          <button
+            onClick={() => handleAiAssist('roast')}
+            title="AI Fix / Roast My JSX"
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border ${theme.secondaryBtn} ${theme.border}`}
+          >
+            <Wand2 className="w-3.5 h-3.5 text-[#C08552]" />
+            <span className="hidden md:inline">{t.aiFix}</span>
+          </button>
+          <button
+            onClick={handleShare}
+            title="Copy Shareable URL"
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border ${theme.secondaryBtn} ${theme.border}`}
+          >
+            {shareCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Share2 className="w-3.5 h-3.5" />}
+            <span className="hidden md:inline">{shareCopied ? 'Copied!' : t.share}</span>
+          </button>
+          <button onClick={handleCopy} title="Copy File" className={`p-2 rounded-xl ${theme.secondaryBtn}`}>
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+          </button>
+          <button onClick={handleDownload} title="Download Active File" className={`p-2 rounded-xl ${theme.secondaryBtn}`}>
+            <Download className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => {
+              const tpl = TEMPLATES.find((t) => t.id === selectedTemplate) || TEMPLATES[0];
+              setFiles({ 'App.jsx': tpl.code, 'Button.jsx': DEFAULT_BUTTON_JSX, 'styles.css': DEFAULT_CSS });
+            }}
+            title="Reset Project"
+            className={`p-2 rounded-xl ${theme.secondaryBtn}`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setIsFullscreen(!isFullscreen)}
+            title="Toggle Preview Expand"
+            className={`hidden md:block p-2 rounded-xl ${theme.secondaryBtn}`}
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            onClick={() => setIsCreamMode(!isCreamMode)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border ${theme.secondaryBtn} ${theme.border}`}
+          >
+            {isCreamMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
+            <span className="hidden sm:inline">{isCreamMode ? 'Dark' : 'Light'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Split Workspace */}
+      <main className={`flex-1 grid gap-3 p-3 sm:p-4 ${isFullscreen ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'}`}>
+        {/* Multi-File JSX Editor Panel */}
+        {!isFullscreen && (
+          <div className={`flex flex-col rounded-2xl border overflow-hidden shadow-sm ${theme.border}`}>
+            <div className={`flex items-center justify-between px-2 py-1.5 border-b overflow-x-auto ${theme.surface}`}>
+              <div className="flex items-center gap-1">
+                {Object.keys(files).map((fileName) => {
+                  const isActive = activeFile === fileName;
+                  return (
+                    <button
+                      key={fileName}
+                      onClick={() => setActiveFile(fileName)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                        isActive ? theme.accentBtn : theme.secondaryBtn
+                      }`}
+                    >
+                      <FileCode className="w-3.5 h-3.5" />
+                      <span>{fileName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <span className={`text-[11px] px-2 shrink-0 ${theme.muted}`}>React 18 • Babel</span>
+            </div>
+            <div className="flex-1 flex min-h-[380px] lg:min-h-[75vh] font-mono text-sm">
+              <div
+                className={`select-none py-4 px-3 text-right border-r leading-6 text-xs overflow-hidden ${theme.gutter}`}
+                aria-hidden="true"
+              >
+                {Array.from({ length: lineCount }, (_, i) => (
+                  <div key={i}>{i + 1}</div>
+                ))}
+              </div>
+              <textarea
+                ref={textareaRef}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                onKeyDown={handleKeyDown}
+                spellCheck={false}
+                className={`flex-1 p-4 leading-6 outline-none resize-none w-full ${theme.editorBg}`}
+                placeholder={`Write your ${activeFile} code here...`}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Live Output Preview + Console Drawer Panel */}
+        <div className={`flex flex-col rounded-2xl border overflow-hidden shadow-sm ${theme.border}`}>
+          {/* Preview Toolbar with Device Width Switcher */}
+          <div className={`flex items-center justify-between px-3 py-2 border-b ${theme.surface}`}>
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <Eye className="w-4 h-4 text-[#C08552]" />
+              <span>Live Preview</span>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {[
+                { id: 'desktop', icon: Monitor, label: '100%' },
+                { id: 'tablet', icon: Tablet, label: '768px' },
+                { id: 'mobile', icon: Smartphone, label: '375px' }
+              ].map((d) => {
+                const Icon = d.icon;
+                return (
+                  <button
+                    key={d.id}
+                    onClick={() => setDeviceMode(d.id)}
+                    title={`Preview: ${d.label}`}
+                    className={`p-1.5 rounded-lg transition-all ${
+                      deviceMode === d.id ? theme.accentBtn : theme.secondaryBtn
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {lastError && (
+            <div className="p-2.5 bg-red-900/20 border-b border-red-500/30 text-red-400 text-xs flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span className="font-mono">{lastError}</span>
+              </div>
+              <button
+                onClick={() => handleAiAssist('fix')}
+                className="px-2.5 py-1 rounded-lg bg-[#C08552] text-[#1D140E] font-semibold text-[11px] shrink-0"
+              >
+                Fix with AI
+              </button>
+            </div>
+          )}
+
+          {/* Responsive Iframe Container */}
+          <div className="flex-1 flex justify-center bg-black/10 overflow-auto min-h-[300px]">
+            <iframe
+              title="ReactBrew Live Preview"
+              srcDoc={srcDoc}
+              sandbox="allow-scripts"
+              style={{
+                width:
+                  deviceMode === 'mobile'
+                    ? '375px'
+                    : deviceMode === 'tablet'
+                    ? '768px'
+                    : '100%'
+              }}
+              className={`h-full min-h-[300px] border-0 transition-all duration-300 ${
+                deviceMode !== 'desktop' ? 'shadow-2xl border-x border-[#C08552]/30' : ''
+              }`}
+            />
+          </div>
+
+          {/* Built-In Console Drawer */}
+          <div className={`border-t ${theme.surface}`}>
+            <div className="flex items-center justify-between px-3 py-1.5">
+              <button
+                onClick={() => setShowConsole(!showConsole)}
+                className="flex items-center gap-1.5 text-xs font-semibold"
+              >
+                <Terminal className="w-3.5 h-3.5 text-[#C08552]" />
+                <span>Console ({consoleLogs.length})</span>
+                {showConsole ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                onClick={() => setConsoleLogs([])}
+                title="Clear Console"
+                className={`p-1 rounded-lg ${theme.secondaryBtn}`}
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
+            {showConsole && (
+              <div className={`max-h-36 overflow-y-auto px-3 py-2 font-mono text-[11px] border-t space-y-1 ${theme.editorBg} ${theme.border}`}>
+                {consoleLogs.length === 0 ? (
+                  <p className={theme.muted}>Console output will appear here when you call console.log()...</p>
+                ) : (
+                  consoleLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className={`flex gap-2 ${
+                        log.level === 'error'
+                          ? 'text-red-400'
+                          : log.level === 'warn'
+                          ? 'text-amber-400'
+                          : ''
+                      }`}
+                    >
+                      <span className={`shrink-0 ${theme.muted}`}>[{log.time}]</span>
+                      <span className="whitespace-pre-wrap break-all">{log.message}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {/* AI Fix / Roast Modal */}
+      {aiModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden ${theme.surface}`}>
+            <div className={`flex items-center justify-between px-4 py-3 border-b ${theme.border}`}>
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <Wand2 className="w-4 h-4 text-[#C08552]" />
+                <span>ReactBrew AI Assistant</span>
+              </div>
+              <button onClick={() => setAiModalOpen(false)} className={`p-1 rounded-lg ${theme.secondaryBtn}`}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className={`p-4 text-xs sm:text-sm whitespace-pre-wrap max-h-[60vh] overflow-y-auto ${theme.editorBg}`}>
+              {aiLoading ? 'Brewing feedback for your JSX...' : aiText}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

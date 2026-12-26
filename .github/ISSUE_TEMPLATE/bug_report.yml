@@ -1,0 +1,42 @@
+name: Bug Report
+description: Report a bug or rendering issue in React Compiler
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug you encountered.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Share steps (or a `#code=` share link) so we can reproduce the issue.
+      placeholder: |
+        1. Open Compiler tab
+        2. Switch to TSX mode
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Device / Browser
+      options:
+        - iOS Safari (Browser)
+        - iOS Safari (Installed PWA)
+        - Android Chrome
+        - Desktop Chrome / Edge
+        - Desktop Safari
+        - Desktop Firefox
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output or screenshots
+      description: Paste any relevant console errors or attach screenshots.

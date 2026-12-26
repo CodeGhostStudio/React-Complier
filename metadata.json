@@ -1,0 +1,6 @@
+{
+  "name": "React Compiler",
+  "description": "In-browser React, TypeScript, and Tailwind CSS playground by Code Ghost (Digital Ghost) — codeghost.site / rc.codeghost.site.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
